@@ -36,12 +36,12 @@ EzoDeer-Multi/
 
 | Subset | Images | Recording groups | Bounding boxes | Semantic category masks |
 |---|---:|---:|---:|---:|
-| Training | 1,407 | 150 | 3,460 | 1,882 |
-| Validation | 214 | 36 | 647 | 328 |
-| Test | 359 | 55 | 827 | 401 |
-| Total | 1,980 | 241 | 4,934 | 2,611 |
+| Training | 1,407 | 150 | 3,473 | 1,884 |
+| Validation | 214 | 36 | 648 | 321 |
+| Test | 359 | 56 | 824 | 392 |
+| Total | 1,980 | 242 | 4,945 | 2,597 |
 
-Only image files are counted. `Thumbs.db`, if present, is a thumbnail cache and is ignored. The original recording-group split is retained; no new random image split is created.
+Only image files are counted. `Thumbs.db`, if present, is a thumbnail cache and is ignored. Recording-group counts are derived from filename prefixes; no prefix is shared across the existing train, validation, and test partitions. No new random image split is created. Each semantic category mask is a per-image category union, not an individual deer instance.
 
 ## 2. Install dependencies
 
@@ -127,7 +127,7 @@ DeepLabV3+ uses a ResNet-50 encoder initialized with official PyTorch ImageNet-1
 
 Images are resized to 960 × 540 using bilinear interpolation, masks use nearest-neighbor interpolation, and tensors are padded to 960 × 544. Padded label pixels use ignore value 255. The recipe uses batch size 8, AdamW, encoder/decoder learning rates 0.0001/0.001, weight decay 0.0001, one warm-up epoch, polynomial learning-rate decay, seed 42, at most 50 epochs and patience 12. The loss combines training-frequency-weighted cross-entropy and foreground soft Dice. Augmentation uses horizontal flipping and brightness/contrast perturbations.
 
-The checkpoint is selected using **validation foreground mIoU at working resolution**. Final evaluation removes padding, bilinearly upsamples logits to each original image resolution, and applies argmax before comparison with native RLE reference masks. Main metrics are foreground mIoU and mean Dice over male/female/unknown. All-class mIoU includes background; pixel accuracy and binary deer IoU/Dice are secondary metrics. Predicted original-resolution PNG maps have pixel values 0–3. Neither task uses test-time augmentation.
+The checkpoint is selected using **validation foreground mIoU at working resolution**. Final evaluation removes padding, bilinearly upsamples logits to each original image resolution, and applies argmax before comparison with native RLE reference masks. Main metrics are the fixed-category foreground mIoU and mean Dice over male/female/unknown. Empty-denominator per-class terms are set to zero in these means. The revised test set contains no reference unknown pixels, so unknown recognition sensitivity cannot be measured; report this limitation and consider also reporting means over reference-present categories. All-class mIoU includes background; pixel accuracy and binary deer IoU/Dice are secondary metrics. Predicted original-resolution PNG maps have pixel values 0–3. Neither task uses test-time augmentation.
 
 Key outputs:
 
@@ -172,18 +172,22 @@ The `test.py` command expects a completed run in `--output`, including its selec
 
 ## 6. Reference results and limitations
 
-The following values are from the original completed experiments. Packaging these scripts did not rerun full training:
+Fresh single-seed (seed 42) experiments were completed on the revised annotation files described above. The values below supersede results from the earlier annotation version. YOLO26n completed 70 epochs and selected epoch 40 by validation mAP50–95. DeepLabV3+ completed 44 epochs and selected epoch 32 by validation foreground mIoU.
 
-| Model | Test metric | Original result |
+| Model | Test metric | Revised-data result |
 |---|---|---:|
-| YOLO26n | mAP50 | 51.50% |
-| YOLO26n | mAP50-95 | 37.23% |
-| YOLO26n | Fixed-threshold micro F1 | 72.88% |
-| DeepLabV3+ / ResNet-50 | Foreground mIoU | 44.04% |
-| DeepLabV3+ / ResNet-50 | Foreground mean Dice | 53.59% |
-| DeepLabV3+ / ResNet-50 | Binary deer IoU / Dice | 80.03% / 88.90% |
+| YOLO26n | mAP50 | 82.01% |
+| YOLO26n | mAP50–95 | 57.56% |
+| YOLO26n | Fixed-threshold micro precision / recall / F1 | 79.39% / 72.45% / 75.76% |
+| DeepLabV3+ / ResNet-50 | Foreground mIoU (fixed mean over male, female, unknown) | 43.60% |
+| DeepLabV3+ / ResNet-50 | Foreground mean Dice (fixed mean over male, female, unknown) | 52.72% |
+| DeepLabV3+ / ResNet-50 | Binary deer IoU / Dice | 81.28% / 89.67% |
+| DeepLabV3+ / ResNet-50 | Mean IoU over test-present male and female categories | 65.40% |
+| DeepLabV3+ / ResNet-50 | Mean Dice over test-present male and female categories | 79.08% |
 
-The original detector completed 77 epochs and selected epoch 47. Segmentation completed 22 epochs and selected epoch 10. Unknown-category performance was weak and its test support was limited. The experiments used one seed, and data originate from two fixed collection sites. Results do not establish generalization to unseen sites or independent animals. Hardware, dependencies and numerical kernels may affect reproduction. Images with empty annotation lists are retained according to released labels and have not been independently confirmed as deer-free.
+The revised test set contains 482 male and 342 female bounding boxes, with no unknown bounding boxes. Detection test mAP is therefore averaged over male and female only; unknown AP is not estimable. Unknown detections at the fixed confidence threshold still count as false positives. The test segmentation masks likewise contain zero unknown reference pixels. The fixed three-category segmentation means assign zero to the unknown term when it is unsupported, so they should be interpreted alongside male/female results and category-agnostic binary deer metrics. These support differences mean test metrics are not directly comparable to validation metrics or results from the earlier annotation version.
+
+These experiments used one random seed and two fixed collection locations. They do not establish performance across independent training runs, unseen locations, or independent animals. The test split cannot measure unknown-category recall. Empty annotation images are retained as released and have not been independently confirmed as deer-free.
 
 ## 7. Publication and dependencies
 
