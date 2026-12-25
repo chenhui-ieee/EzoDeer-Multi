@@ -39,8 +39,8 @@ def main():
                '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
     class_rows=[]
     for name in ['male','female','unknown']:
-        fixed=train['fixed_confidence_025_iou_050'][name];ap=train['per_class_ap'][name]
-        values=[name,data['test'][name],fixed['tp'],fixed['fp'],fixed['fn'],pct(fixed['precision']),pct(fixed['recall']),pct(fixed['f1']),pct(ap['ap50']),pct(ap['ap50_95'])]
+        fixed=train['fixed_confidence_025_iou_050'][name];ap=train['per_class_ap'].get(name)
+        values=[name,data['test'][name],fixed['tp'],fixed['fp'],fixed['fn'],pct(fixed['precision']),pct(fixed['recall']),pct(fixed['f1']),pct(ap['ap50']) if ap else 'N/A',pct(ap['ap50_95']) if ap else 'N/A']
         per_class.append('| '+' | '.join(map(str,values))+' |')
         class_rows.append(dict(zip(['class','instances','tp','fp','fn','precision_percent','recall_percent','f1_percent','ap50_percent','ap50_95_percent'],values)))
     with (HERE/'test_per_class_results.csv').open('w',newline='') as f:
@@ -58,7 +58,7 @@ Experiments were conducted on a workstation running Ubuntu 24.04.5 LTS with an A
 
 A YOLO26n object detector initialized from COCO-pretrained weights was fine-tuned as a baseline for deer localization and sex-category prediction. The detector used three classes: male, female, and unknown. The released category identifiers 1, 2, and 3 were mapped to YOLO class indices 0, 1, and 2, respectively. This experiment evaluated bounding-box annotations only; segmentation annotations were not used, and no segmentation-performance claim is made.
 
-The existing recording-group split was retained without reassignment. The training, validation, and test subsets contained 1,407, 214, and 359 images and 3,460, 647, and 827 deer bounding boxes, respectively. No filename-based recording-group identifier was shared between subsets. The 12, 1, and 21 images with empty bounding-box annotations in the respective subsets were retained as negative training or evaluation samples according to the released labels. Images were not manually relabeled for this experiment.
+The existing recording-group split was retained without reassignment. The training, validation, and test subsets contained 1,407, 214, and 359 images and 3,473, 648, and 824 deer bounding boxes, respectively. No filename-based recording-group identifier was shared between subsets. The 12, 1, and 21 images with empty bounding-box annotations in the respective subsets were retained as negative training or evaluation samples according to the released labels. Images were not manually relabeled for this experiment.
 
 Bounding boxes were converted from pixel-based [x, y, width, height] coordinates to normalized YOLO coordinates. For efficient loading, source images were resized with bilinear interpolation to a longest side of 960 pixels and stored in a lossless PNG cache. All released images had a 16:9 aspect ratio, yielding cached images of 960 × 540 pixels. Original images and annotations were preserved. Training used an image-size setting of 960 with square 960 × 960 augmented inputs. Validation and testing used aspect-preserving rectangular batches with stride-aligned padding and the same 960-pixel longest-side setting; the observed first test-batch tensor shape, excluding batch size, was {shape}. No test-time augmentation was applied.
 
@@ -68,7 +68,7 @@ The maximum training budget was 100 epochs, with early stopping after 30 consecu
 
 ## Evaluation Metrics
 
-Detection accuracy was evaluated using average precision at an intersection-over-union (IoU) threshold of 0.50 (AP50) and average precision averaged over ten IoU thresholds from 0.50 to 0.95 in increments of 0.05 (AP50–95). The corresponding mAP values are unweighted means across the three classes. AP was computed using the Ultralytics evaluator with a prediction-confidence floor of 0.001 and a maximum of 300 detections per image.
+Detection accuracy was evaluated using average precision at an intersection-over-union (IoU) threshold of 0.50 (AP50) and average precision averaged over ten IoU thresholds from 0.50 to 0.95 in increments of 0.05 (AP50–95). The mAP values are unweighted means over categories with reference boxes: three on validation and two on the revised test set, which has no unknown reference boxes. AP was computed using the Ultralytics evaluator with a prediction-confidence floor of 0.001 and a maximum of 300 detections per image.
 
 Precision, recall, and F1 were additionally computed at a prespecified confidence threshold of 0.25 and an IoU threshold of 0.50. Predictions were processed in descending confidence order and matched one-to-one to unmatched ground-truth boxes of the same class with the greatest IoU. A match was accepted when IoU was at least 0.50. Unmatched predictions and ground-truth annotations were counted as false positives and false negatives, respectively. Precision, recall, and F1 were calculated as TP/(TP+FP), TP/(TP+FN), and 2TP/(2TP+FP+FN). Overall precision, recall, and F1 were micro-averaged by pooling counts across classes and images; per-class metrics were also reported. A wrong sex-category prediction therefore does not count as a correct detection, even if its box overlaps a deer.
 
@@ -80,13 +80,13 @@ The validation-selected YOLO26n checkpoint achieved a test mAP50 of {pct(train['
 
 '''+'\n'.join(table)+f'''
 
-Per-class test results are shown below. AP50 was {pct(train['per_class_ap']['male']['ap50'])}% for male, {pct(train['per_class_ap']['female']['ap50'])}% for female, and {pct(train['per_class_ap']['unknown']['ap50'])}% for unknown.
+Per-class test results are shown below. AP50 was {pct(train['per_class_ap']['male']['ap50'])}% for male, {pct(train['per_class_ap']['female']['ap50'])}% for female, and {pct(train['per_class_ap']['unknown']['ap50']) if train['per_class_ap'].get('unknown') else 'N/A'}% for unknown.
 
 '''+'\n'.join(per_class)+'''
 
-The female class achieved the strongest test AP, whereas performance on the unknown class was very poor: no unknown annotations were correctly detected at the fixed confidence threshold of 0.25. The model therefore does not provide reliable three-category recognition under this split. The difference between validation and test performance also indicates limited generalization beyond the validation recording groups.
+The female class achieved the strongest test AP. No unknown reference boxes occur in the revised test set, so unknown AP and unknown recall are not estimable. Unknown predictions at the fixed confidence threshold count as false positives; these results do not measure sensitivity to unknown deer. The difference between validation and test performance also indicates limited generalization beyond the validation recording groups.
 
-These results provide a reproducible baseline for joint bounding-box localization and sex-category prediction under the existing dataset split. They do not measure sex classification in isolation or segmentation quality. The test set contains only 13 unknown annotations, compared with 469 male and 345 female annotations, so estimates for the unknown class are based on limited support. Class proportions also differ between subsets. Furthermore, adjacent frames from the same recording are correlated, and all data originate from two fixed collection locations; these results should not be interpreted as evidence of generalization to unseen locations or independent individual animals. Performance is evaluated against the released annotations, including images with empty annotation lists that have not been independently adjudicated as deer-free.
+These results provide a reproducible baseline for joint bounding-box localization and sex-category prediction under the existing dataset split. They do not measure sex classification in isolation or segmentation quality. The test set contains no unknown annotations, compared with 482 male and 342 female annotations; test performance for unknown deer cannot be estimated. Class proportions also differ between subsets. Furthermore, adjacent frames from the same recording are correlated, and all data originate from two fixed collection locations; these results should not be interpreted as evidence of generalization to unseen locations or independent individual animals. Performance is evaluated against the released annotations, including images with empty annotation lists that have not been independently adjudicated as deer-free.
 
 Model reference: [Ultralytics YOLO26 documentation](https://docs.ultralytics.com/models/yolo26/). Evaluation implementation: [Ultralytics validation documentation](https://docs.ultralytics.com/modes/val/).
 '''
@@ -108,7 +108,7 @@ Model reference: [Ultralytics YOLO26 documentation](https://docs.ultralytics.com
         values=[100*train['per_class_ap'][n][key] for n in ['male','female','unknown']]
         rects=ax.bar(x+offset,values,width,label=label,color=color)
         ax.bar_label(rects,fmt='%.2f',padding=3)
-    ax.set(xticks=x,xticklabels=['male (n=469)','female (n=345)','unknown (n=13)'],ylabel='AP (%)',ylim=(0,108),title='YOLO26n test performance (960-pixel input)');ax.legend();fig.tight_layout()
+    ax.set(xticks=x,xticklabels=['male (n=482)','female (n=342)','unknown (n=0)'],ylabel='AP (%)',ylim=(0,108),title='YOLO26n test performance (960-pixel input)');ax.legend();fig.tight_layout()
     for ext in ['png','pdf']:fig.savefig(HERE/f'test_per_class_AP.{ext}',bbox_inches='tight')
     plt.close(fig)
     print(report)

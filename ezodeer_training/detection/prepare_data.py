@@ -64,7 +64,7 @@ def main():
             boxes=sum(r['boxes'] for r in selected),empty_images=sum(r['boxes']==0 for r in selected),
             **{k:sum(r[k] for r in selected) for k in ['male','female','unknown']})
     assert not(groups['train']&groups['val'] or groups['train']&groups['test'] or groups['val']&groups['test'])
-    assert sum(r['boxes'] for r in rows)==4934 and len(rows)==1980
+    assert sum(r['boxes'] for r in rows)==4945 and len(rows)==1980
     (HERE/'data_summary.json').write_text(json.dumps(summary,indent=2))
     (HERE/'dataset.yaml').write_text(yaml.safe_dump(dict(path=str(DEST),train='images/train',val='images/val',test='images/test',names={0:'male',1:'female',2:'unknown'}),sort_keys=False))
     print(json.dumps(summary,indent=2),flush=True)
